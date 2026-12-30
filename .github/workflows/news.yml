@@ -9,14 +9,21 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: fx-volume-trade-news
+  cancel-in-progress: false
+
 jobs:
   news-engine:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Download repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -27,19 +34,36 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python bot.py
-
 
       - name: Save news history
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add seen_news.json
+
           if git diff --cached --quiet; then
             echo "No history changes to save."
             exit 0
           fi
+
           git commit -m "Update news history"
-          git pull --rebase origin main
-          git push origin HEAD:main
+
+          for attempt in 1 2 3 4 5; do
+            echo "Push attempt $attempt"
+
+            git fetch origin main
+
+            git rebase origin/main
+
+            if git push origin HEAD:main; then
+              echo "News history saved successfully."
+              exit 0
+            fi
+
+            sleep 3
+          done
+
+          echo "Failed to save news history after retries."
+          exit 1
