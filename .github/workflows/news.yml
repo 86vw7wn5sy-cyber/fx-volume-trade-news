@@ -34,36 +34,106 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python bot.py
 
-      - name: Save news history
+      - name: Save news history safely
+        shell: bash
         run: |
+          set -e
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add seen_news.json
-
-          if git diff --cached --quiet; then
-            echo "No history changes to save."
-            exit 0
+          if [ ! -f seen_news.json ]; then
+            echo '{}' > seen_news.json
           fi
 
-          git commit -m "Update news history"
+          cp seen_news.json "$RUNNER_TEMP/seen_news_local.json"
 
           for attempt in 1 2 3 4 5; do
-            echo "Push attempt $attempt"
+            echo "Saving history - attempt $attempt"
 
             git fetch origin main
+            git reset --hard origin/main
 
-            git rebase origin/main
+            python - <<'PY'
+          import json
+          import os
+
+          local_path = os.path.join(
+              os.environ["RUNNER_TEMP"],
+              "seen_news_local.json"
+          )
+
+          remote_path = "seen_news.json"
+
+          def load(path):
+              if not os.path.exists(path):
+                  return {}
+              with open(path, "r", encoding="utf-8") as f:
+                  return json.load(f)
+
+          def merge(remote, local):
+              if isinstance(remote, dict) and isinstance(local, dict):
+                  result = dict(remote)
+                  for key, value in local.items():
+                      if key in result:
+                          result[key] = merge(result[key], value)
+                      else:
+                          result[key] = value
+                  return result
+
+              if isinstance(remote, list) and isinstance(local, list):
+                  result = list(remote)
+                  known = {
+                      json.dumps(x, sort_keys=True, ensure_ascii=False)
+                      for x in result
+                  }
+                  for item in local:
+                      key = json.dumps(
+                          item, sort_keys=True, ensure_ascii=False
+                      )
+                      if key not in known:
+                          result.append(item)
+                          known.add(key)
+                  return result
+
+              return local
+
+          remote = load(remote_path)
+          local = load(local_path)
+
+          combined = merge(remote, local)
+
+          with open(remote_path, "w", encoding="utf-8") as f:
+              json.dump(
+                  combined,
+                  f,
+                  ensure_ascii=False,
+                  indent=2
+              )
+
+          print("News history merged successfully.")
+          PY
+
+            git add seen_news.json
+
+            if git diff --cached --quiet; then
+              echo "No history changes to save."
+              exit 0
+            fi
+
+            git commit -m "Update news history"
 
             if git push origin HEAD:main; then
               echo "News history saved successfully."
               exit 0
             fi
 
-            sleep 3
+            echo "Push failed. Retrying..."
+            sleep 5
           done
 
-          echo "Failed to save news history after retries."
+          echo "Failed to save news history."
           exit 1
