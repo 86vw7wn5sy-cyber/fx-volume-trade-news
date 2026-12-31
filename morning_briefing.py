@@ -14,9 +14,9 @@ import arabic_reshaper
 from bidi.algorithm import get_display
 from PIL import Image, ImageDraw, ImageFont
 
-# ==========================================
-# FX VOLUME TRADE - MORNING BRIEFING
-# ==========================================
+# ==================================================
+# FX VOLUME TRADE - OFFICIAL MORNING BRIEFING
+# ==================================================
 
 BEIRUT = ZoneInfo("Asia/Beirut")
 
@@ -29,7 +29,20 @@ TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 OPENAI_URL = "https://api.openai.com/v1/responses"
 TELEGRAM_URL = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}"
 
-OUTPUT_IMAGE = "fx_volume_trade_morning.jpg"
+# Repository root:
+# Script location: .github/workflows/morning_briefing.py
+
+BASE_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..")
+)
+
+LOGO_PATH = os.path.join(
+    BASE_DIR, "fx_volume_trade_logo.png"
+)
+
+OUTPUT_IMAGE = os.path.join(
+    BASE_DIR, "fx_volume_trade_morning.jpg"
+)
 
 MONTHS_AR = [
     "", "يناير", "فبراير", "مارس", "أبريل", "مايو",
@@ -41,6 +54,10 @@ WEEKDAYS_AR = [
     "الاثنين", "الثلاثاء", "الأربعاء",
     "الخميس", "الجمعة", "السبت", "الأحد"
 ]
+
+# ==================================================
+# AI OUTPUT SCHEMA
+# ==================================================
 
 SCHEMA = {
     "type": "object",
@@ -95,36 +112,39 @@ SCHEMA = {
 SYSTEM_PROMPT = """
 أنت فريق تحرير النشرة الاقتصادية الصباحية لقناة FX VOLUME TRADE.
 
-مهمتك إعداد موجز يومي دقيق عن الأحداث المجدولة والأخبار الليلية
-المؤثرة في الفوركس والذهب XAUUSD والمؤشرات الرئيسية.
+مهمتك إعداد موجز اقتصادي يومي دقيق للفوركس والذهب XAUUSD
+والمؤشرات الرئيسية.
 
 قواعد البحث والتحقق:
 
-- ابحث عن تاريخ اليوم المحدد.
-- أعط الأولوية للمصادر الرسمية:
-  البنوك المركزية والجهات الإحصائية الحكومية.
-- لا تدرج إلا الأحداث المجدولة في ذلك التاريخ.
-- إذا لم يُعلن وقت الحدث رسمياً، اكتب: غير معلن.
-- حوّل الأوقات إلى توقيت بيروت Asia/Beirut.
-- لا تخمّن أوقاتاً أو توقعات أو نتائج فعلية.
-- لا تضف Actual أو Forecast أو Previous.
-- ميّز الأحداث المجدولة عن الأخبار الليلية.
-- اختر أهم 3 أحداث مجدولة على الأكثر.
-- اختر أهم خبرين ليليين على الأكثر.
-- إذا لم توجد أحداث كبرى مؤكدة، اجعل events فارغة.
-- لا تخترع اتجاه السوق.
-- لا تضف مستويات سعرية أو توصيات شراء وبيع.
-- اكتب باللغة العربية الفصحى.
-- قيّم أهمية الحدث: مرتفع، متوسط، منخفض.
-- لا تذكر روابط المصادر في النص المنشور.
+1. ابحث عن تاريخ اليوم المحدد فقط.
+2. أعط الأولوية للمصادر الرسمية:
+   البنوك المركزية والجهات الإحصائية الحكومية.
+3. تحقق من مواعيد الأحداث من التقويمات الرسمية.
+4. لا تدرج إلا الأحداث المجدولة في ذلك التاريخ.
+5. إذا لم يُعلن وقت الحدث رسمياً اكتب: غير معلن.
+6. حوّل الأوقات إلى توقيت بيروت Asia/Beirut.
+7. لا تخمّن أوقاتاً أو توقعات أو نتائج فعلية.
+8. لا تضف Actual أو Forecast أو Previous.
+9. ميّز الأحداث المجدولة عن الأخبار الليلية.
+10. اختر أهم ثلاثة أحداث مجدولة على الأكثر.
+11. اختر أهم خبرين ليليين على الأكثر.
+12. إذا لم توجد أحداث كبرى مؤكدة اجعل events فارغة.
+13. لا تخترع اتجاه السوق.
+14. لا تضف مستويات سعرية أو توصيات شراء وبيع.
+15. اكتب باللغة العربية الفصحى.
+16. قيّم الأهمية: مرتفع، متوسط، منخفض.
+17. لا تذكر روابط المصادر في النص المنشور.
+18. لا تكرر أحداث الأيام السابقة.
+19. راعِ الإغلاقات والعطلات الرسمية للأسواق.
+20. لا تملأ الأجندة بأخبار ثانوية لمجرد زيادة المحتوى.
 
 أعد JSON مطابقاً للمخطط فقط.
 """
 
-
-# ==========================================
-# HTTP REQUEST
-# ==========================================
+# ==================================================
+# HTTP
+# ==================================================
 
 def request_json(url, payload, headers, timeout=150):
 
@@ -200,7 +220,6 @@ def extract_citations(response):
                     info = annotation.get("url_citation", {})
 
                     if info.get("url"):
-
                         citations.append({
                             "title": info.get("title", ""),
                             "url": info["url"]
@@ -209,14 +228,13 @@ def extract_citations(response):
     return citations
 
 
-# ==========================================
-# DATA CLEANING
-# ==========================================
+# ==================================================
+# CLEANING AND VALIDATION
+# ==================================================
 
 def clean_plain(value):
 
     value = str(value or "")
-
     value = re.sub(r"https?://\S+", "", value)
     value = re.sub(r"\[[0-9]+\]", "", value)
     value = re.sub(r"\s+", " ", value)
@@ -236,7 +254,6 @@ def validate_briefing(data):
         raise RuntimeError("Invalid headlines list.")
 
     data["events"] = data["events"][:3]
-
     data["overnight_headlines"] = (
         data["overnight_headlines"][:2]
     )
@@ -262,6 +279,11 @@ def validate_briefing(data):
                 event.get(field, "")
             )[:220]
 
+        if event.get("relevance") not in (
+            "مرتفع", "متوسط", "منخفض"
+        ):
+            event["relevance"] = "متوسط"
+
     for headline in data["overnight_headlines"]:
 
         for field in ("title", "summary", "markets"):
@@ -275,7 +297,6 @@ def validate_briefing(data):
         ("overall_watch", 220),
         ("caption", 500)
     ):
-
         data[field] = clean_plain(
             data.get(field, "")
         )[:limit]
@@ -299,10 +320,12 @@ def validate_briefing(data):
             "تابع البيانات الاقتصادية وردود فعل الأسواق."
         )
 
+    return data
 
-# ==========================================
+
+# ==================================================
 # AI RESEARCH ENGINE
-# ==========================================
+# ==================================================
 
 def research_briefing(now):
 
@@ -420,65 +443,47 @@ events=[] و no_major_releases=true.
 
     citations = extract_citations(response)
 
-    print(
-        f"Research sources found: {len(citations)}"
-    )
+    print(f"Research sources found: {len(citations)}")
 
     for source in citations[:12]:
-
         print(
             f"Source: {source.get('title')} | "
             f"{source.get('url')}"
         )
 
-    validate_briefing(data)
-
-    return data
+    return validate_briefing(data)
 
 
-# ==========================================
+# ==================================================
 # ARABIC TEXT ENGINE
-# ==========================================
+# ==================================================
 
 def shape(text):
 
     try:
-
         reshaped = arabic_reshaper.reshape(
             str(text or "")
         )
-
         return get_display(reshaped)
 
     except Exception:
-
         return str(text or "")
 
 
-# ==========================================
-# FONT FIX - IMPORTANT
-# ==========================================
+# ==================================================
+# FONT ENGINE
+# ==================================================
 
 def load_fonts():
 
     regular_paths = [
-
-        "/usr/share/fonts/truetype/noto/"
-        "NotoSansArabic-Regular.ttf",
-
-        "/usr/share/fonts/truetype/dejavu/"
-        "DejaVuSans.ttf"
-
+        "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     ]
 
     bold_paths = [
-
-        "/usr/share/fonts/truetype/noto/"
-        "NotoSansArabic-Bold.ttf",
-
-        "/usr/share/fonts/truetype/dejavu/"
-        "DejaVuSans-Bold.ttf"
-
+        "/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     ]
 
     regular = next(
@@ -492,14 +497,9 @@ def load_fonts():
     )
 
     if not regular:
-
         raise RuntimeError(
             "Arabic font not found. Install fonts-noto-core."
         )
-
-    # FIX:
-    # Arabic text is already reshaped by arabic_reshaper.
-    # BASIC prevents Pillow from reshaping it again.
 
     basic = ImageFont.Layout.BASIC
 
@@ -512,23 +512,21 @@ def load_fonts():
         )
 
     return {
-
         "small": load_font(regular, 20),
         "body": load_font(regular, 24),
         "body_bold": load_font(bold, 26),
         "title": load_font(bold, 32),
         "section": load_font(bold, 30),
-        "brand": load_font(bold, 46),
+        "brand": load_font(bold, 43),
         "impact": load_font(bold, 19),
         "time": load_font(bold, 27),
         "footer": load_font(regular, 18)
-
     }
 
 
-# ==========================================
+# ==================================================
 # POSTER TEXT FUNCTIONS
-# ==========================================
+# ==================================================
 
 def measured_width(draw, text, font):
 
@@ -556,11 +554,9 @@ def wrap_text(draw, text, font, max_width, max_lines=2):
             not current
             or measured_width(draw, candidate, font) <= max_width
         ):
-
             current = candidate
 
         else:
-
             lines.append(current)
             current = word
 
@@ -570,14 +566,12 @@ def wrap_text(draw, text, font, max_width, max_lines=2):
     if len(lines) > max_lines:
 
         lines = lines[:max_lines]
-
         last = lines[-1]
 
         while (
             last
             and measured_width(draw, last + "…", font) > max_width
         ):
-
             last = (
                 last.rsplit(" ", 1)[0]
                 if " " in last
@@ -666,7 +660,6 @@ def draw_pill(draw, x, y, text, fill, font, text_fill):
 def impact_style(level):
 
     if level == "مرتفع":
-
         return (
             "أهمية مرتفعة",
             (112, 44, 53),
@@ -674,7 +667,6 @@ def impact_style(level):
         )
 
     if level == "متوسط":
-
         return (
             "أهمية متوسطة",
             (105, 72, 34),
@@ -688,9 +680,53 @@ def impact_style(level):
     )
 
 
-# ==========================================
-# POSTER DESIGN
-# ==========================================
+# ==================================================
+# OFFICIAL LOGO ENGINE
+# ==================================================
+
+def add_official_logo(image):
+
+    if not os.path.exists(LOGO_PATH):
+
+        print(
+            "WARNING: Official logo not found: "
+            + LOGO_PATH
+        )
+
+        return
+
+    try:
+
+        logo = Image.open(LOGO_PATH).convert("RGBA")
+
+        logo.thumbnail(
+            (175, 155),
+            Image.Resampling.LANCZOS
+        )
+
+        # Logo position: upper-left brand area
+
+        x = 65
+        y = 48
+
+        # Preserve transparency when available
+
+        image.paste(
+            logo,
+            (x, y),
+            logo
+        )
+
+        print("Official FX VOLUME TRADE logo added.")
+
+    except Exception as error:
+
+        print(f"Logo loading error: {error}")
+
+
+# ==================================================
+# PREMIUM POSTER DESIGN
+# ==================================================
 
 def draw_poster(data, now):
 
@@ -751,10 +787,16 @@ def draw_poster(data, now):
         width=2
     )
 
-    # Brand
+    # Official logo
+
+    add_official_logo(image)
+
+    draw = ImageDraw.Draw(image)
+
+    # Brand name
 
     draw.text(
-        (1005, 58),
+        (1005, 65),
         "FX VOLUME TRADE",
         font=fonts["brand"],
         fill=gold,
@@ -768,6 +810,8 @@ def draw_poster(data, now):
         fill=muted,
         anchor="ra"
     )
+
+    # Date
 
     date_label = (
         f"{WEEKDAYS_AR[now.weekday()]}، "
@@ -810,7 +854,7 @@ def draw_poster(data, now):
         max_lines=1
     )
 
-    # Economic events
+    # Scheduled events
 
     y = 340
 
@@ -924,7 +968,7 @@ def draw_poster(data, now):
 
             y += 158
 
-    # Overnight news
+    # Overnight headlines
 
     headlines = data["overnight_headlines"][:2]
 
@@ -1029,7 +1073,7 @@ def draw_poster(data, now):
     image.save(
         OUTPUT_IMAGE,
         "JPEG",
-        quality=91,
+        quality=94,
         optimize=True
     )
 
@@ -1038,9 +1082,9 @@ def draw_poster(data, now):
     return OUTPUT_IMAGE
 
 
-# ==========================================
+# ==================================================
 # TELEGRAM CAPTION
-# ==========================================
+# ==================================================
 
 def build_caption(data, now):
 
@@ -1052,7 +1096,7 @@ def build_caption(data, now):
 
         f"{html.escape(data.get('caption', 'أهم مواعيد الأسواق اليوم.'))}\n\n"
 
-        "🌍 Forex | Gold | Indices\n"
+        "🌍 Forex | Gold | Indices\n\n"
 
         "⚠️ محتوى إخباري وتحليلي، وليس توصية تداول."
 
@@ -1061,9 +1105,9 @@ def build_caption(data, now):
     return caption[:950]
 
 
-# ==========================================
+# ==================================================
 # TELEGRAM PHOTO DELIVERY
-# ==========================================
+# ==================================================
 
 def send_telegram_photo(path, caption):
 
@@ -1071,6 +1115,11 @@ def send_telegram_photo(path, caption):
 
         raise RuntimeError(
             "Missing Telegram bot token or chat ID."
+        )
+
+    if not os.path.exists(path):
+        raise RuntimeError(
+            f"Image file does not exist: {path}"
         )
 
     boundary = (
@@ -1101,7 +1150,6 @@ def send_telegram_photo(path, caption):
     add_field("parse_mode", "HTML")
 
     with open(path, "rb") as photo:
-
         photo_bytes = photo.read()
 
     body.extend(
@@ -1170,9 +1218,9 @@ def send_telegram_photo(path, caption):
     )
 
 
-# ==========================================
+# ==================================================
 # MAIN
-# ==========================================
+# ==================================================
 
 def main():
 
@@ -1199,13 +1247,9 @@ def main():
         return
 
     if not OPENAI_API_KEY:
-
-        raise RuntimeError(
-            "Missing OPENAI_API_KEY."
-        )
+        raise RuntimeError("Missing OPENAI_API_KEY.")
 
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
-
         raise RuntimeError(
             "Missing Telegram secrets."
         )
@@ -1213,6 +1257,9 @@ def main():
     print(
         f"Preparing morning briefing for {now:%Y-%m-%d}"
     )
+
+    print(f"Repository directory: {BASE_DIR}")
+    print(f"Logo available: {os.path.exists(LOGO_PATH)}")
 
     # 1. Research
 
@@ -1247,5 +1294,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()
