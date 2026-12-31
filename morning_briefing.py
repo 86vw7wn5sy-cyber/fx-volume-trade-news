@@ -100,6 +100,8 @@ SYSTEM_PROMPT = """
 قواعد إلزامية:
 - ابحث عن تاريخ اليوم المحدد فقط، ولا تخلط أحداث أيام أخرى.
 - أعط الأولوية للمصادر الرسمية: البنوك المركزية والجهات الحكومية.
+- لا تدرج أي موعد أو خبر إلا إذا كان مدعوماً بمصدر واضح يمكن التحقق منه.
+- لا تعلن عطلة سوق أو إغلاق بورصة إلا بناءً على إعلان رسمي من الجهة المسؤولة.
 - لا تدرج إلا الأحداث المجدولة فعلاً في ذلك التاريخ.
 - حوّل الأوقات إلى توقيت بيروت Asia/Beirut.
 - إذا لم يُعلن الوقت رسمياً فاكتب "غير معلن".
@@ -296,11 +298,28 @@ def research_briefing(now):
         raise RuntimeError(f"Invalid JSON from OpenAI: {error}")
 
     citations = extract_citations(response)
-    print(f"Research sources found: {len(citations)}")
-    for source in citations[:12]:
+    unique_citations = []
+    seen_urls = set()
+    for source in citations:
+        url = str(source.get("url", "")).strip()
+        if url.startswith("https://") and url not in seen_urls:
+            seen_urls.add(url)
+            unique_citations.append({
+                "title": clean_plain(source.get("title", ""))[:90],
+                "url": url
+            })
+
+    if not unique_citations:
+        raise RuntimeError(
+            "No verifiable web citations were returned; refusing to publish an unverified briefing."
+        )
+
+    print(f"Research sources verified: {len(unique_citations)}")
+    for source in unique_citations[:12]:
         print(f"Source: {source.get('title')} | {source.get('url')}")
 
     validate_briefing(data)
+    data["sources"] = unique_citations[:5]
     return data
 
 
@@ -437,183 +456,409 @@ def draw_logo(image):
 # ------------------------- POSTER DESIGN -------------------------
 
 def draw_poster(data, now):
+    """Render the daily data in the new FX VOLUME TRADE visual identity."""
     width, height = 1080, 1350
-    image = Image.new("RGBA", (width, height), (8, 18, 36, 255))
+    image = Image.new("RGB", (width, height), (5, 15, 30))
     draw = ImageDraw.Draw(image)
 
-    # Deep navy vertical gradient.
+    # Deep navy gradient.
     for y in range(height):
         t = y / height
         color = (
-            int(7 + 5 * t), int(17 + 8 * t), int(34 + 15 * t), 255
+            int(4 + 4 * t),
+            int(13 + 8 * t),
+            int(28 + 14 * t)
         )
         draw.line((0, y, width, y), fill=color)
 
     fonts = load_fonts()
-    gold = (225, 184, 106)
-    white = (242, 246, 251)
-    muted = (165, 182, 201)
-    card = (15, 31, 51)
-    cyan = (76, 190, 194)
+    gold = (235, 190, 100)
+    white = (244, 248, 252)
+    muted = (171, 190, 207)
+    cyan = (38, 190, 225)
+    panel = (7, 27, 46)
+    panel_alt = (9, 35, 56)
 
-    # Outer frame and subtle decorative rings.
-    draw.ellipse((790, -260, 1320, 270), outline=(29, 58, 83), width=3)
-    draw.ellipse((850, -205, 1260, 205), outline=(22, 44, 68), width=2)
+    # Outer frame.
     draw.rounded_rectangle(
-        (38, 35, 1042, 1315), radius=32,
-        outline=(38, 61, 83), width=2
+        (28, 24, 1052, 1326),
+        radius=34,
+        outline=(24, 92, 128),
+        width=2
     )
 
-    # Official logo centered at the top.
+    # Dotted world map in the upper-left corner.
+    def inside_polygon(px, py, polygon):
+        inside = False
+        j = len(polygon) - 1
+        for i in range(len(polygon)):
+            xi, yi = polygon[i]
+            xj, yj = polygon[j]
+            crosses = ((yi > py) != (yj > py)) and (
+                px < (xj - xi) * (py - yi) / ((yj - yi) or 1) + xi
+            )
+            if crosses:
+                inside = not inside
+            j = i
+        return inside
+
+    continents = [
+        [(18, 46), (42, 22), (82, 18), (118, 38), (135, 64),
+         (116, 91), (88, 88), (69, 108), (40, 91), (22, 70)],
+        [(91, 111), (117, 124), (120, 154), (105, 190),
+         (91, 211), (78, 174), (80, 143)],
+        [(170, 42), (195, 28), (222, 42), (232, 63),
+         (214, 82), (188, 77), (174, 60)],
+        [(229, 36), (270, 28), (310, 47), (329, 72),
+         (309, 93), (278, 85), (255, 67), (237, 59)]
+    ]
+    for polygon in continents:
+        min_x = min(p[0] for p in polygon)
+        max_x = max(p[0] for p in polygon)
+        min_y = min(p[1] for p in polygon)
+        max_y = max(p[1] for p in polygon)
+        for py in range(min_y, max_y, 10):
+            for px in range(min_x, max_x, 10):
+                if inside_polygon(px, py, polygon):
+                    draw.ellipse(
+                        (px, py, px + 3, py + 3),
+                        fill=(19, 76, 112)
+                    )
+
+    # Decorative candlesticks on both sides of the logo.
+    def draw_candles(start_x, base_y, heights, step=22, body_w=8):
+        for i, candle_h in enumerate(heights):
+            x = start_x + i * step
+            top = base_y - candle_h
+            body_bottom = top + max(12, candle_h // 3)
+            color = (20, 174, 211) if i % 2 == 0 else (28, 107, 145)
+            draw.line(
+                (x, top - 16, x, body_bottom + 17),
+                fill=(27, 145, 183),
+                width=2
+            )
+            draw.rounded_rectangle(
+                (x - body_w // 2, top, x + body_w // 2, body_bottom),
+                radius=2,
+                fill=color
+            )
+
+    draw_candles(18, 226, [42, 70, 58, 92, 78, 116, 98], 22, 9)
+    draw_candles(870, 226, [58, 84, 72, 110, 95, 136, 118, 151], 23, 9)
+
+    # Stylized bull/bear silhouettes on the upper-right side.
+    draw.line(
+        [(805, 150), (824, 119), (856, 108), (885, 119),
+         (910, 109), (931, 124), (925, 153), (901, 166),
+         (868, 163), (845, 174), (820, 164), (805, 150)],
+        fill=(18, 119, 165),
+        width=3,
+        joint="curve"
+    )
+    draw.line((824, 121, 812, 101), fill=(28, 164, 207), width=3)
+    draw.line((824, 121, 842, 103), fill=(28, 164, 207), width=3)
+    draw.line(
+        [(936, 150), (950, 122), (979, 116), (1004, 129),
+         (1027, 123), (1040, 145), (1030, 171), (1004, 179),
+         (975, 172), (954, 179), (936, 150)],
+        fill=(15, 91, 133),
+        width=3,
+        joint="curve"
+    )
+
+    # Main logo. The fallback keeps the brand visible if the uploaded PNG is missing.
     logo_ok = draw_logo(image)
     draw = ImageDraw.Draw(image)
-
     if not logo_ok:
-        # Visible fallback brand if the PNG was accidentally moved or renamed.
         draw.text(
-            (540, 82), "FX VOLUME TRADE",
-            font=ImageFont.truetype(
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 42
-            ) if os.path.exists("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
-            else fonts["section"],
-            fill=gold, anchor="mm"
+            (540, 115),
+            "FX VOLUME TRADE",
+            font=fonts["section"],
+            fill=gold,
+            anchor="mm"
         )
 
-    # The uploaded logo already contains the Forex / Gold / Indices descriptor.
-    # Do not print a second line over the artwork.
+    # Date and Beirut timezone.
+    draw.rounded_rectangle(
+        (60, 236, 1020, 288),
+        radius=22,
+        fill=(5, 30, 51),
+        outline=cyan,
+        width=2
+    )
     date_label = (
         f"{WEEKDAYS_AR[now.weekday()]}، "
         f"{now.day} {MONTHS_AR[now.month]} {now.year}"
     )
-    draw_rtl(draw, (1005, 246), date_label, fonts["body"], white)
+    draw_rtl(
+        draw, (980, 247), date_label,
+        fonts["body_bold"], white,
+        max_width=650, max_lines=1
+    )
+    offset = now.strftime("%z")
+    offset_label = (
+        f"BEIRUT  |  UTC{offset[:3]}:{offset[3:]}"
+        if len(offset) == 5 else "BEIRUT TIME"
+    )
+    draw.text(
+        (88, 253), offset_label,
+        font=fonts["latin"], fill=gold, anchor="la"
+    )
 
-    # Summary banner.
+    # Morning summary.
     draw.rounded_rectangle(
-        (70, 290, 1010, 390), radius=20,
-        fill=(17, 43, 64), outline=(42, 88, 109), width=2
+        (60, 304, 1020, 394),
+        radius=22,
+        fill=panel_alt,
+        outline=(32, 151, 190),
+        width=2
+    )
+    draw.line((86, 307, 994, 307), fill=gold, width=2)
+    draw_rtl(
+        draw, (975, 315), "النشرة الصباحية للأسواق",
+        fonts["section"], gold,
+        max_width=820, max_lines=1
     )
     draw_rtl(
-        draw, (972, 302), "النشرة الصباحية للأسواق",
-        fonts["section"], gold
+        draw, (975, 357), data["day_summary"],
+        fonts["body"], white,
+        max_width=850, max_lines=1
+    )
+    # Small sunrise symbol.
+    draw.arc((88, 334, 150, 386), 180, 360, fill=gold, width=4)
+    draw.line((119, 331, 119, 318), fill=gold, width=3)
+    draw.line((91, 340, 81, 331), fill=gold, width=3)
+    draw.line((147, 340, 157, 331), fill=gold, width=3)
+
+    # Economic calendar heading.
+    draw.rounded_rectangle(
+        (625, 407, 1020, 449),
+        radius=18,
+        fill=(5, 34, 57),
+        outline=cyan,
+        width=2
     )
     draw_rtl(
-        draw, (972, 348), data["day_summary"],
-        fonts["body"], white, max_width=850, max_lines=1
+        draw, (980, 413), "أهم المواعيد المجدولة",
+        fonts["section"], white,
+        max_width=330, max_lines=1
     )
+    draw.rounded_rectangle(
+        (648, 416, 678, 441),
+        radius=4,
+        outline=gold,
+        width=2
+    )
+    draw.line((648, 423, 678, 423), fill=gold, width=2)
+    draw.line((656, 412, 656, 421), fill=gold, width=3)
+    draw.line((670, 412, 670, 421), fill=gold, width=3)
 
     # Scheduled events.
-    y = 418
-    draw_rtl(
-        draw, (1005, y), "أهم المواعيد المجدولة",
-        fonts["section"], white
-    )
-    y += 52
+    y = 458
     events = data["events"][:3]
-
     if not events:
         draw.rounded_rectangle(
-            (70, y, 1010, y + 132), radius=20,
-            fill=card, outline=(48, 73, 95), width=2
+            (60, y, 1020, y + 100),
+            radius=20,
+            fill=panel,
+            outline=(30, 116, 153),
+            width=2
         )
         draw_rtl(
-            draw, (970, y + 25),
+            draw, (975, y + 22),
             "لا توجد إصدارات اقتصادية كبرى مؤكدة اليوم",
-            fonts["title"], gold, max_width=850, max_lines=2
+            fonts["title"], gold,
+            max_width=820, max_lines=1
         )
         draw_rtl(
-            draw, (970, y + 88),
-            "لن نملأ الأجندة بأحداث ثانوية أو غير مؤكدة.",
-            fonts["small"], muted, max_width=850, max_lines=1
+            draw, (975, y + 62),
+            "لن ندرج أحداثاً ثانوية أو مواعيد لم يتم التحقق منها.",
+            fonts["small"], muted,
+            max_width=820, max_lines=1
         )
-        y += 150
+        # Calendar/check symbol.
+        draw.rounded_rectangle(
+            (105, y + 20, 168, y + 78),
+            radius=9,
+            outline=cyan,
+            width=3
+        )
+        draw.line((105, y + 36, 168, y + 36), fill=cyan, width=3)
+        draw.line((119, y + 15, 119, y + 28), fill=cyan, width=4)
+        draw.line((153, y + 15, 153, y + 28), fill=cyan, width=4)
+        draw.line(
+            [(119, y + 58), (132, y + 68), (154, y + 48)],
+            fill=(90, 220, 177),
+            width=4
+        )
+        y += 112
     else:
         for event in events:
             draw.rounded_rectangle(
-                (70, y, 1010, y + 145), radius=20,
-                fill=card, outline=(43, 68, 91), width=2
+                (60, y, 1020, y + 88),
+                radius=18,
+                fill=panel,
+                outline=(29, 122, 161),
+                width=2
+            )
+            draw.line((80, y + 2, 1000, y + 2), fill=(158, 126, 68), width=1)
+
+            draw_rtl(
+                draw, (975, y + 8), event["title"],
+                fonts["title"], white,
+                max_width=700, max_lines=1
             )
             draw_rtl(
-                draw, (970, y + 14), event["title"],
-                fonts["title"], white, max_width=760, max_lines=1
+                draw, (975, y + 38), event["country"],
+                fonts["small"], muted,
+                max_width=700, max_lines=1
             )
             draw_rtl(
-                draw, (970, y + 54), event["country"],
-                fonts["small"], muted, max_width=750, max_lines=1
+                draw, (975, y + 62), event["reason"],
+                fonts["small"], (211, 224, 235),
+                max_width=790, max_lines=1
             )
             draw.text(
-                (95, y + 20), event["time_beirut"],
+                (92, y + 12), event["time_beirut"],
                 font=fonts["time"], fill=gold, anchor="la"
             )
             label, pill_fill, pill_text = impact_style(event["relevance"])
             draw_pill(
-                draw, 88, y + 73, label,
+                draw, 82, y + 50, label,
                 pill_fill, fonts["impact"], pill_text
             )
-            draw_rtl(
-                draw, (970, y + 105), event["reason"],
-                fonts["small"], (205, 218, 230),
-                max_width=850, max_lines=1
-            )
-            y += 158
+            y += 96
 
-    # Overnight headlines.
+    # Verified overnight headlines.
     headlines = data["overnight_headlines"][:2]
     if headlines:
-        draw_rtl(
-            draw, (1005, y + 8), "أبرز تطورات الليل",
-            fonts["section"], white
+        y += 8
+        draw.rounded_rectangle(
+            (625, y, 1020, y + 38),
+            radius=16,
+            fill=(5, 34, 57),
+            outline=cyan,
+            width=2
         )
-        y += 57
+        draw_rtl(
+            draw, (980, y + 4), "أبرز تطورات الليل",
+            fonts["body_bold"], white,
+            max_width=330, max_lines=1
+        )
+        y += 44
+
         for headline in headlines:
             draw.rounded_rectangle(
-                (70, y, 1010, y + 76), radius=17,
-                fill=(13, 27, 45), outline=(36, 59, 79), width=1
+                (60, y, 1020, y + 52),
+                radius=15,
+                fill=(7, 25, 43),
+                outline=(25, 89, 122),
+                width=1
             )
             draw_rtl(
-                draw, (970, y + 7), headline["title"],
-                fonts["body_bold"], gold, max_width=850, max_lines=1
+                draw, (975, y + 4), headline["title"],
+                fonts["body_bold"], gold,
+                max_width=860, max_lines=1
             )
             draw_rtl(
-                draw, (970, y + 42), headline["summary"],
-                fonts["small"], muted, max_width=850, max_lines=1
+                draw, (975, y + 29), headline["summary"],
+                fonts["small"], muted,
+                max_width=860, max_lines=1
             )
-            y += 85
+            y += 58
 
-    # Market watch box.
-    # Place the watch panel directly after the last populated section.
-    # Avoid a large artificial blank area when the calendar/news is quiet.
-    watch_y = min(y + 24, 1150)
+    # What to watch: always based on the verified briefing, not a market prediction.
+    watch_y = min(y + 12, 920)
     draw.rounded_rectangle(
-        (70, watch_y, 1010, watch_y + 76), radius=18,
-        fill=(19, 48, 65), outline=(43, 106, 118), width=1
+        (60, watch_y, 1020, watch_y + 84),
+        radius=20,
+        fill=(8, 42, 59),
+        outline=(39, 173, 188),
+        width=2
     )
     draw_rtl(
-        draw, (970, watch_y + 7), "ما يستحق المتابعة",
-        fonts["body_bold"], cyan
+        draw, (975, watch_y + 7), "ما يستحق المتابعة",
+        fonts["body_bold"], (91, 218, 211),
+        max_width=820, max_lines=1
     )
     draw_rtl(
-        draw, (970, watch_y + 42), data["overall_watch"],
-        fonts["small"], white, max_width=850, max_lines=1
+        draw, (975, watch_y + 40), data["overall_watch"],
+        fonts["small"], white,
+        max_width=860, max_lines=2, spacing=2
     )
+    # Target icon.
+    draw.ellipse((91, watch_y + 20, 145, watch_y + 74), outline=gold, width=3)
+    draw.ellipse((104, watch_y + 33, 132, watch_y + 61), outline=gold, width=2)
+    draw.ellipse((114, watch_y + 43, 122, watch_y + 51), fill=gold)
+    draw.line((126, watch_y + 37, 151, watch_y + 13), fill=gold, width=3)
+
+    # Bottom market artwork: candles, gold bars and a globe.
+    base_y = 1242
+    candle_heights = [34, 52, 43, 75, 61, 94, 83, 110, 96, 122, 105]
+    for i, candle_h in enumerate(candle_heights):
+        x = 300 + i * 43
+        top = base_y - candle_h
+        body_bottom = top + max(13, candle_h // 3)
+        color = (12, 156, 202) if i % 2 == 0 else (32, 91, 128)
+        draw.line((x, top - 16, x, body_bottom + 15), fill=(20, 111, 157), width=2)
+        draw.rectangle((x - 6, top, x + 6, body_bottom), fill=color)
+
+    # Gold bars on the lower-left.
+    def gold_bar(x, y0, w, h):
+        top = [
+            (x, y0), (x + w // 2, y0 - 14),
+            (x + w, y0), (x + w // 2, y0 + 16)
+        ]
+        front_left = [
+            (x, y0), (x + w // 2, y0 + 16),
+            (x + w // 2, y0 + h), (x, y0 + h - 14)
+        ]
+        front_right = [
+            (x + w // 2, y0 + 16), (x + w, y0),
+            (x + w, y0 + h - 14), (x + w // 2, y0 + h)
+        ]
+        draw.polygon(front_left, fill=(133, 91, 28), outline=gold)
+        draw.polygon(front_right, fill=(185, 137, 45), outline=gold)
+        draw.polygon(top, fill=(239, 197, 91), outline=(255, 226, 145))
+        draw.line((x + 12, y0 + 2, x + w // 2, y0 + 12), fill=(255, 229, 153), width=2)
+
+    gold_bar(55, 1170, 118, 55)
+    gold_bar(145, 1170, 118, 55)
+    gold_bar(100, 1127, 118, 55)
+
+    # Globe on the lower-right.
+    globe = (850, 1065, 1040, 1255)
+    draw.ellipse(globe, outline=(37, 183, 224), width=3)
+    draw.ellipse((895, 1065, 995, 1255), outline=(22, 124, 174), width=2)
+    draw.ellipse((920, 1065, 970, 1255), outline=(22, 124, 174), width=2)
+    draw.arc((850, 1108, 1040, 1212), 0, 360, fill=(22, 124, 174), width=2)
+    draw.arc((850, 1137, 1040, 1183), 0, 360, fill=(22, 124, 174), width=2)
 
     # Footer.
-    draw.line((70, 1244, 1010, 1244), fill=(45, 68, 91), width=2)
+    draw.line((60, 1282, 1020, 1282), fill=(35, 100, 132), width=2)
     draw.text(
-        (540, 1260),
+        (540, 1292),
         "FX VOLUME TRADE  •  SMART NEWS, CLEAR ANALYSIS",
         font=fonts["latin"], fill=gold, anchor="ma"
     )
     draw.text(
-        (540, 1290), "محتوى إخباري وتحليلي - دون توصيات تداول",
+        (540, 1320),
+        "محتوى إخباري وتحليلي موثق — دون توصيات تداول",
         font=fonts["footer"], fill=muted, anchor="ma"
     )
 
-    image.convert("RGB").save(
-        OUTPUT_IMAGE, "JPEG", quality=94, optimize=True
+    image.save(
+        OUTPUT_IMAGE,
+        "JPEG",
+        quality=94,
+        optimize=True,
+        subsampling=0
     )
     print(f"Poster created: {OUTPUT_IMAGE}")
     return OUTPUT_IMAGE
 
+
+# ------------------------- TELEGRAM -------------------------
 
 # ------------------------- TELEGRAM -------------------------
 
@@ -625,7 +870,25 @@ def build_caption(data, now):
         "🌍 Forex | Gold | Indices\n"
         "⚠️ محتوى إخباري وتحليلي، وليس توصية تداول."
     )
+
+    source_links = []
+    for source in data.get("sources", [])[:3]:
+        url = str(source.get("url", "")).strip()
+        if not url.startswith("https://"):
+            continue
+        title = html.escape(clean_plain(source.get("title") or "المصدر")[:38])
+        safe_url = html.escape(url, quote=True)
+        source_links.append(f'<a href="{safe_url}">{title}</a>')
+
+    # Keep Telegram's HTML caption valid and below its 1024-character limit.
+    while source_links:
+        suffix = "\n\n🔎 <b>المصادر:</b> " + " | ".join(source_links)
+        if len(caption) + len(suffix) <= 950:
+            return caption + suffix
+        source_links.pop()
+
     return caption[:950]
+
 
 
 def send_telegram_photo(path, caption):
