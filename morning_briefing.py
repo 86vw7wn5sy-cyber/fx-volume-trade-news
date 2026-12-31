@@ -223,8 +223,13 @@ def validate_briefing(data):
         )
     if not data["caption"]:
         data["caption"] = "أهم مواعيد الأسواق لهذا اليوم."
-    if not data["overall_watch"]:
-        data["overall_watch"] = "تابع البيانات الاقتصادية وردود فعل الأسواق."
+    # The watch line must be a complete, useful sentence, never a bare label
+    # such as "منخفض" or "متوسط".
+    if len(data["overall_watch"].split()) < 5:
+        data["overall_watch"] = (
+            "راقب صدور البيانات الرسمية وحركة السيولة، "
+            "وتجنب الاستنتاج من عناوين غير مؤكدة."
+        )
 
 
 # ------------------------- AI RESEARCH -------------------------
@@ -474,12 +479,8 @@ def draw_poster(data, now):
             fill=gold, anchor="mm"
         )
 
-    # Small descriptor below the centered logo.
-    draw.text(
-        (540, 218), "FOREX  |  GOLD  |  INDICES",
-        font=fonts["latin"], fill=muted, anchor="mm"
-    )
-
+    # The uploaded logo already contains the Forex / Gold / Indices descriptor.
+    # Do not print a second line over the artwork.
     date_label = (
         f"{WEEKDAYS_AR[now.weekday()]}، "
         f"{now.day} {MONTHS_AR[now.month]} {now.year}"
@@ -579,7 +580,9 @@ def draw_poster(data, now):
             y += 85
 
     # Market watch box.
-    watch_y = min(max(y + 16, 900), 1150)
+    # Place the watch panel directly after the last populated section.
+    # Avoid a large artificial blank area when the calendar/news is quiet.
+    watch_y = min(y + 24, 1150)
     draw.rounded_rectangle(
         (70, watch_y, 1010, watch_y + 76), radius=18,
         fill=(19, 48, 65), outline=(43, 106, 118), width=1
