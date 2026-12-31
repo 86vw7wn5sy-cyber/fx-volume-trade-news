@@ -57,8 +57,9 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: "@fx_volumetrade"
           FORCE_RUN: ${{ inputs.force_run }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "$FORCE_RUN" = "true" ]; then
+          if [ "$FORCE_RUN" = "true" ] || [ "$EVENT_NAME" = "push" ]; then
             python morning_briefing.py --force
           else
             python morning_briefing.py
