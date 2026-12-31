@@ -10,7 +10,6 @@ on:
         default: false
 
   schedule:
-    # Beirut 7:00 AM (winter and summer)
     - cron: "0 4,5 * * *"
 
 permissions:
@@ -32,7 +31,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
 
       - name: Install Arabic poster dependencies
         run: |
@@ -40,6 +38,11 @@ jobs:
           sudo apt-get install -y fonts-noto-core fonts-dejavu-core
           python -m pip install --upgrade pip
           pip install Pillow arabic-reshaper python-bidi
+
+      - name: Verify Arabic fonts
+        run: |
+          test -f /usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf
+          echo "Arabic fonts installed successfully"
 
       - name: Research, design and send morning briefing
         env:
