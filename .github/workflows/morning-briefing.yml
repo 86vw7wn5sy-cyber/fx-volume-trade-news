@@ -2,12 +2,11 @@ name: FX VOLUME TRADE MORNING BRIEFING
 
 on:
   workflow_dispatch:
-    inputs:
-      force_run:
-        description: "Run briefing immediately"
-        required: false
-        type: boolean
-        default: false
+
+  # One-time path trigger used to test the complete delivery pipeline.
+  push:
+    paths:
+      - ".github/force-morning-briefing-test.txt"
 
   # Lebanon is UTC+2 in winter and UTC+3 in summer.
   # Run at both possible UTC hours; Python sends only when Beirut time is 07:xx.
@@ -53,10 +52,10 @@ jobs:
           OPENAI_MODEL: gpt-4o-mini
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: "@fx_volumetrade"
-          FORCE_RUN: ${{ inputs.force_run }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "$FORCE_RUN" = "true" ] || [ "$EVENT_NAME" = "push" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$EVENT_NAME" = "push" ]; then
+            echo "Manual/test trigger: running briefing immediately."
             python morning_briefing.py --force
           else
             python morning_briefing.py
