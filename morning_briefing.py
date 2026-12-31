@@ -3,6 +3,7 @@ import re
 import json
 import time
 import html
+import unicodedata
 import argparse
 import urllib.request
 import urllib.error
@@ -165,9 +166,19 @@ def clean_plain(value):
     value = str(value or "")
     value = re.sub(r"https?://\S+", "", value)
     value = re.sub(r"\[[0-9]+\]", "", value)
-    value = re.sub(r"\s+", " ", value)
-    # Remove invisible directional/control characters that can corrupt poster text.
     value = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069]", "", value)
+
+    # Keep readable Arabic/Latin letters, marks, numbers and punctuation.
+    # Remove emoji and unsupported symbols that render as square boxes.
+    allowed_symbols = set("$€£¥%+−=/|°")
+    cleaned = []
+    for char in value:
+        category = unicodedata.category(char)
+        if category[0] in ("L", "M", "N", "P", "Z") or char in allowed_symbols:
+            cleaned.append(char)
+
+    value = "".join(cleaned)
+    value = re.sub(r"\s+", " ", value)
     return value.strip()
 
 
@@ -324,6 +335,8 @@ def load_fonts():
     def font(path, size):
         return ImageFont.truetype(path, size, layout_engine=basic)
 
+    latin_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+
     return {
         "small": font(regular, 19),
         "body": font(regular, 23),
@@ -333,6 +346,7 @@ def load_fonts():
         "impact": font(bold, 18),
         "time": font(bold, 26),
         "footer": font(regular, 17),
+        "latin": font(latin_path if os.path.exists(latin_path) else regular, 15),
     }
 
 
@@ -463,7 +477,7 @@ def draw_poster(data, now):
     # Small descriptor below the centered logo.
     draw.text(
         (540, 218), "FOREX  |  GOLD  |  INDICES",
-        font=fonts["small"], fill=muted, anchor="mm"
+        font=fonts["latin"], fill=muted, anchor="mm"
     )
 
     date_label = (
@@ -584,10 +598,10 @@ def draw_poster(data, now):
     draw.text(
         (540, 1260),
         "FX VOLUME TRADE  •  SMART NEWS, CLEAR ANALYSIS",
-        font=fonts["footer"], fill=gold, anchor="ma"
+        font=fonts["latin"], fill=gold, anchor="ma"
     )
     draw.text(
-        (540, 1290), "محتوى إخباري وتحليلي — دون توصيات تداول",
+        (540, 1290), "محتوى إخباري وتحليلي - دون توصيات تداول",
         font=fonts["footer"], fill=muted, anchor="ma"
     )
 
