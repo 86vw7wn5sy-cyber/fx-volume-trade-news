@@ -1,0 +1,59 @@
+
+name: FX VOLUME TRADE Telegram Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  telegram-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send Telegram test message
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import urllib.request
+          import urllib.error
+
+          token = os.environ["TELEGRAM_BOT_TOKEN"]
+          chat_id = os.environ["TELEGRAM_CHAT_ID"]
+
+          if not token or not chat_id:
+              raise SystemExit("Missing Telegram secrets")
+
+          payload = {
+              "chat_id": chat_id,
+              "text": (
+                  "🚀 FX VOLUME TRADE\n\n"
+                  "✅ اختبار الاتصال ناجح!\n"
+                  "تم ربط نظام النشرة الإخبارية "
+                  "بغروب Telegram.\n\n"
+                  "قريباً: النشرة الصباحية التلقائية 🌍"
+              )
+          }
+
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST"
+          )
+
+          try:
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  result = json.loads(response.read())
+
+              if not result.get("ok"):
+                  raise SystemExit(str(result))
+
+              print("Telegram test delivered successfully!")
+
+          except urllib.error.HTTPError as error:
+              raise SystemExit(error.read().decode("utf-8"))
+          PY
