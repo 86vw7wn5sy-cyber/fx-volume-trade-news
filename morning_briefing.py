@@ -870,83 +870,114 @@ def draw_poster(data, now):
 
 # ------------------------- TELEGRAM -------------------------
 
-def build_caption(data, now):
-    caption = (
-        "🚀 <b>FX VOLUME TRADE | النشرة الصباحية</b>\n"
-        f"📅 {now.strftime('%Y-%m-%d')} • بتوقيت بيروت\n\n"
-        f"{html.escape(data.get('caption', 'أهم مواعيد الأسواق اليوم.'))}\n\n"
-        "🌍 Forex | Gold | Indices\n"
-        "⚠️ محتوى إخباري وتحليلي، وليس توصية تداول."
+def build_telegram_message(data, now):
+    """Build a text-only, source-linked Telegram briefing."""
+    date_label = (
+        f"{WEEKDAYS_AR[now.weekday()]}، "
+        f"{now.day} {MONTHS_AR[now.month]} {now.year}"
     )
+
+    lines = [
+        "<b>FX VOLUME TRADE | موجز الأسواق الصباحي</b>",
+        f"📅 {html.escape(date_label)} • توقيت بيروت",
+        "",
+        html.escape(data.get("day_summary", "")),
+        "",
+        "<b>أهم المواعيد المجدولة</b>"
+    ]
+
+    events = data.get("events", [])[:3]
+    if not events:
+        lines.append("لا توجد إصدارات اقتصادية كبرى مؤكدة اليوم.")
+    else:
+        for index, event in enumerate(events, 1):
+            title = html.escape(clean_plain(event.get("title", ""))[:130])
+            country = html.escape(clean_plain(event.get("country", ""))[:65])
+            event_time = html.escape(clean_plain(event.get("time_beirut", "غير معلن")))
+            relevance = html.escape(clean_plain(event.get("relevance", "متوسط")))
+            reason = html.escape(clean_plain(event.get("reason", ""))[:150])
+            watch = html.escape(clean_plain(event.get("watch", ""))[:110])
+
+            lines.extend([
+                "",
+                f"<b>{index}. {title}</b>",
+                f"🕒 {event_time} | {country} | الأهمية: {relevance}",
+                reason
+            ])
+            if watch:
+                lines.append(f"المتابعة: {watch}")
+
+    headlines = data.get("overnight_headlines", [])[:2]
+    if headlines:
+        lines.extend(["", "<b>أبرز تطورات الليل</b>"])
+        for headline in headlines:
+            title = html.escape(clean_plain(headline.get("title", ""))[:130])
+            summary = html.escape(clean_plain(headline.get("summary", ""))[:160])
+            markets = html.escape(clean_plain(headline.get("markets", ""))[:90])
+            lines.extend(["", f"<b>{title}</b>", summary])
+            if markets:
+                lines.append(f"الأسواق المعنية: {markets}")
+
+    lines.extend([
+        "",
+        "<b>ما يستحق المتابعة</b>",
+        html.escape(clean_plain(data.get("overall_watch", ""))[:200]),
+        "",
+        "🌍 Forex | Gold | Indices",
+        "⚠️ محتوى إخباري وتحليلي، وليس توصية تداول."
+    ])
 
     source_links = []
     for source in data.get("sources", [])[:3]:
         url = str(source.get("url", "")).strip()
         if not url.startswith("https://"):
             continue
-        title = html.escape(clean_plain(source.get("title") or "المصدر")[:38])
+        title = html.escape(clean_plain(source.get("title") or "المصدر")[:55])
         safe_url = html.escape(url, quote=True)
         source_links.append(f'<a href="{safe_url}">{title}</a>')
 
-    # Keep Telegram's HTML caption valid and below its 1024-character limit.
-    while source_links:
-        suffix = "\n\n🔎 <b>المصادر:</b> " + " | ".join(source_links)
-        if len(caption) + len(suffix) <= 950:
-            return caption + suffix
-        source_links.pop()
+    if source_links:
+        lines.extend(["", "<b>المصادر:</b> " + " | ".join(source_links)])
 
-    return caption[:950]
+    message = "\n".join(lines)
+
+    # Telegram message limit is 4096 characters. Keep a safe margin.
+    if len(message) > 3900:
+        lines = lines[:]
+        while len("\n".join(lines)) > 3900 and source_links:
+            source_links.pop()
+            # Rebuild without the source line, then append remaining links.
+            lines = [line for line in lines if not line.startswith("<b>المصادر:</b>")]
+            if source_links:
+                lines.extend(["", "<b>المصادر:</b> " + " | ".join(source_links)])
+        message = "\n".join(lines)
+
+    if len(message) > 4096:
+        raise RuntimeError("Text briefing exceeds Telegram's message limit.")
+
+    return message
 
 
-
-def send_telegram_photo(path, caption):
+def send_telegram_message(message):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         raise RuntimeError("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.")
 
-    boundary = "----FXVolumeTradeBoundary" + str(int(time.time()))
-    body = bytearray()
-
-    def add_field(name, value):
-        body.extend(f"--{boundary}\r\n".encode())
-        body.extend(
-            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
-        )
-        body.extend(str(value).encode("utf-8"))
-        body.extend(b"\r\n")
-
-    add_field("chat_id", TELEGRAM_CHAT_ID)
-    add_field("caption", caption)
-    add_field("parse_mode", "HTML")
-
-    with open(path, "rb") as photo:
-        photo_bytes = photo.read()
-
-    body.extend(f"--{boundary}\r\n".encode())
-    body.extend(
-        b'Content-Disposition: form-data; name="photo"; filename="fx_morning.jpg"\r\n'
+    result = request_json(
+        f"{TELEGRAM_URL}/sendMessage",
+        {
+            "chat_id": TELEGRAM_CHAT_ID,
+            "text": message,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True
+        },
+        {"Content-Type": "application/json"},
+        timeout=60
     )
-    body.extend(b"Content-Type: image/jpeg\r\n\r\n")
-    body.extend(photo_bytes)
-    body.extend(b"\r\n")
-    body.extend(f"--{boundary}--\r\n".encode())
-
-    request = urllib.request.Request(
-        f"{TELEGRAM_URL}/sendPhoto",
-        data=bytes(body),
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
-        method="POST"
-    )
-
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            result = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as error:
-        details = error.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"Telegram error {error.code}: {details[:1500]}")
 
     if not result.get("ok"):
-        raise RuntimeError(f"Telegram rejected photo: {result}")
-    print("Morning briefing photo delivered to Telegram.")
+        raise RuntimeError(f"Telegram rejected text briefing: {result}")
+
+    print("Text-only morning briefing delivered to Telegram.")
 
 
 # ------------------------- MAIN -------------------------
@@ -970,23 +1001,19 @@ def main():
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         raise RuntimeError("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.")
 
-    if not os.path.isfile(LOGO_PATH):
-        print(
-            "WARNING: Logo is not in the script folder. "
-            f"Expected file: {LOGO_PATH}"
-        )
+    print(f"Preparing text-only morning briefing for {now:%Y-%m-%d}")
 
-    print(f"Preparing morning briefing for {now:%Y-%m-%d}")
-
+    # Research and verify news, then send text only.
+    # No poster is generated or sent automatically.
     briefing = research_briefing(now)
-    image_path = draw_poster(briefing, now)
-    caption = build_caption(briefing, now)
-    send_telegram_photo(image_path, caption)
+    message = build_telegram_message(briefing, now)
+    send_telegram_message(message)
 
     print(
-        "Morning briefing delivered. "
+        "Text-only morning briefing delivered. "
         f"Events: {len(briefing['events'])}; "
-        f"Headlines: {len(briefing['overnight_headlines'])}."
+        f"Headlines: {len(briefing['overnight_headlines'])}; "
+        f"Sources: {len(briefing.get('sources', []))}."
     )
 
 
