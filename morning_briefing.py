@@ -622,7 +622,7 @@ def draw_poster(data, now):
     draw_rtl(
         draw, (975, 357), data["day_summary"],
         fonts["body"], white,
-        max_width=850, max_lines=1
+        max_width=780, max_lines=1
     )
     # Small sunrise symbol.
     draw.arc((88, 334, 150, 386), 180, 360, fill=gold, width=4)
@@ -668,13 +668,13 @@ def draw_poster(data, now):
             draw, (975, y + 22),
             "لا توجد إصدارات اقتصادية كبرى مؤكدة اليوم",
             fonts["title"], gold,
-            max_width=820, max_lines=1
+            max_width=760, max_lines=1
         )
         draw_rtl(
             draw, (975, y + 62),
             "لن ندرج أحداثاً ثانوية أو مواعيد لم يتم التحقق منها.",
             fonts["small"], muted,
-            max_width=820, max_lines=1
+            max_width=760, max_lines=1
         )
         # Calendar/check symbol.
         draw.rounded_rectangle(
@@ -716,7 +716,7 @@ def draw_poster(data, now):
             draw_rtl(
                 draw, (975, y + 62), event["reason"],
                 fonts["small"], (211, 224, 235),
-                max_width=790, max_lines=1
+                max_width=700, max_lines=1
             )
             draw.text(
                 (92, y + 12), event["time_beirut"],
@@ -779,12 +779,12 @@ def draw_poster(data, now):
     draw_rtl(
         draw, (975, watch_y + 7), "ما يستحق المتابعة",
         fonts["body_bold"], (91, 218, 211),
-        max_width=820, max_lines=1
+        max_width=760, max_lines=1
     )
     draw_rtl(
         draw, (975, watch_y + 40), data["overall_watch"],
         fonts["small"], white,
-        max_width=860, max_lines=2, spacing=2
+        max_width=760, max_lines=2, spacing=2
     )
     # Target icon.
     draw.ellipse((91, watch_y + 20, 145, watch_y + 74), outline=gold, width=3)
