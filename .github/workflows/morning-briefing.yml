@@ -3,16 +3,10 @@ name: FX VOLUME TRADE MORNING BRIEFING
 
 on:
   schedule:
-    # 07:00 Beirut time (winter and summer)
+    # 07:00 Beirut time in winter and summer
     - cron: "0 4,5 * * *"
 
   workflow_dispatch:
-    inputs:
-      force_run:
-        description: "Run a test briefing now"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -48,7 +42,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: gpt-4o-mini
-          FORCE_RUN: ${{ inputs.force_run }}
+          FORCE_RUN: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
         run: |
           if [ "$FORCE_RUN" = "true" ]; then
             python morning_briefing.py --force
