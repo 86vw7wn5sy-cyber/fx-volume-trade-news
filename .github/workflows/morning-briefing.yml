@@ -1,6 +1,10 @@
 name: FX VOLUME TRADE MORNING BRIEFING
 
 on:
+  push:
+    paths:
+      - '.github/workflows/morning-briefing.yml'
+
   workflow_dispatch:
     inputs:
       force_run:
