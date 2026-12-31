@@ -1,12 +1,6 @@
 name: FX VOLUME TRADE MORNING BRIEFING
 
 on:
-  push:
-    paths:
-      - '.github/workflows/morning-briefing.yml'
-      - 'morning_briefing.py'
-      - 'fx_volume_trade_logo.png'
-
   workflow_dispatch:
     inputs:
       force_run:
@@ -15,6 +9,8 @@ on:
         type: boolean
         default: false
 
+  # Lebanon is UTC+2 in winter and UTC+3 in summer.
+  # Run at both possible UTC hours; Python sends only when Beirut time is 07:xx.
   schedule:
     - cron: "0 4,5 * * *"
 
@@ -28,6 +24,7 @@ concurrency:
 jobs:
   morning-briefing:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
