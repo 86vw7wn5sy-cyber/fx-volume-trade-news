@@ -49,9 +49,4 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: gpt-4o-mini
           FORCE_RUN: ${{ inputs.force_run }}
-        run: |
-          if [ "$FORCE_RUN" = "true" ]; then
-            python morning_briefing.py --force
-          else
-            python morning_briefing.py
-          fi
+      run: python .github/workflows/morning_briefing.py
