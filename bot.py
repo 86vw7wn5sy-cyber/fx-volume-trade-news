@@ -388,6 +388,9 @@ Central Banks
 13. تجنب التكرار والعبارات العامة.
 14. لا تذكر أسماء المصادر أو الروابط.
 15. لا تذكر سوقاً لا توجد صلة معقولة بينه وبين الخبر.
+16. أعطِ قوة الخبر رقماً من 0 إلى 100 وفق الأثر المحتمل المدعوم بالمعلومات، وليس احتمال نجاح صفقة.
+17. اجعل قوة الخبر متناسبة مع impact_level: قوي 70-100، متوسط 40-69، ضعيف 0-39.
+18. لا تكرر الخبر نفسه بصيغتين مختلفتين.
 
 الإيجاز:
 
@@ -425,6 +428,7 @@ Central Banks
         }
       ],
       "impact_level": "متوسط",
+      "impact_score": 65,
       "impact_reason": "سبب التأثير",
       "overall_direction": "هبوطي",
       "confidence": "متوسطة",
@@ -525,7 +529,9 @@ def offline_analysis(item):
             for market in markets
         ],
 
-        "impact_level": "غير محدد",
+        "impact_level": "ضعيف",
+
+        "impact_score": 20,
 
         "impact_reason": (
             "تعذر الاتصال بالذكاء الاصطناعي."
@@ -786,6 +792,8 @@ def normalize_analysis(data, article):
         "market_outlook": clean_markets,
 
         "impact_level": level,
+
+        "impact_score": max(0, min(100, int(data.get("impact_score", 50)))),
 
         "impact_reason": short_text(
             data.get("impact_reason", ""),
@@ -1175,24 +1183,30 @@ def build_digest(items, analyses):
             else "⚠️ تحليل احتياطي"
         )
 
-        # ARTICLE DESIGN
+        # ARTICLE DESIGN — compact professional card.
+        score = max(0, min(100, int(analysis.get("impact_score", 50))))
+        if score >= 90:
+            strength = "قوي جداً"
+        elif score >= 70:
+            strength = "قوي"
+        elif score >= 40:
+            strength = "متوسط"
+        else:
+            strength = "ضعيف"
+
+        score_color = "🔴" if score >= 70 else ("🟠" if score >= 40 else "🟢")
 
         block = (
-
-            f"<b>{index + 1:02d}  {title}</b>\n"
-
-            f"{level}  •  {direction}\n"
-
-            f"🎯 {markets}\n"
-
+            f"<b>{index + 1}. {title}</b>\n"
+            f"<i>{html.escape(' | '.join(m.get('market', '') for m in analysis.get('market_outlook', [])[:2]) or 'الأسواق المالية')}</i>\n"
+            f"{direction}\n"
+            f"💪 <b>قوة الخبر:</b> {score}/100 — {score_color} {strength}\n"
+            f"📊 <b>قوة التأثير:</b> {level}\n"
+            f"🎚 <b>ثقة التحليل:</b> {confidence}\n"
             f"📝 <b>الخلاصة:</b> {summary}\n"
-
             f"💡 <b>قراءة السوق:</b> {impact_reason}\n"
-
             f"👁 <b>المتابعة:</b> {watch}\n"
-
-            f"<i>{ai_status}  •  الثقة: {confidence}</i>\n"
-
+            f"<i>{ai_status}</i>\n"
             "┄┄┄┄┄┄┄┄┄┄"
         )
 
