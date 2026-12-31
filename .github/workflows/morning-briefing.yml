@@ -1,24 +1,28 @@
-
 name: FX VOLUME TRADE MORNING BRIEFING
 
 on:
+  workflow_dispatch:
+    inputs:
+      force_run:
+        description: "Run briefing immediately"
+        required: false
+        type: boolean
+        default: false
+
   schedule:
-    # 07:00 Beirut time in winter and summer
+    # Beirut 7:00 AM (winter and summer)
     - cron: "0 4,5 * * *"
 
-  workflow_dispatch:
-
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: fx-volume-trade-morning
+  group: fx-morning-briefing
   cancel-in-progress: false
 
 jobs:
   morning-briefing:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -28,21 +32,22 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Install Arabic poster dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fonts-noto-core
+          sudo apt-get install -y fonts-noto-core fonts-dejavu-core
           python -m pip install --upgrade pip
           pip install Pillow arabic-reshaper python-bidi
 
       - name: Research, design and send morning briefing
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: gpt-4o-mini
-          FORCE_RUN: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FORCE_RUN: ${{ inputs.force_run }}
         run: |
           if [ "$FORCE_RUN" = "true" ]; then
             python morning_briefing.py --force
