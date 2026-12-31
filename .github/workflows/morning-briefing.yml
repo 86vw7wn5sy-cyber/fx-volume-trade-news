@@ -3,7 +3,7 @@ name: FX VOLUME TRADE MORNING BRIEFING
 
 on:
   schedule:
-    # Beirut 07:00 in winter and summer
+    # 07:00 Beirut time (winter and summer)
     - cron: "0 4,5 * * *"
 
   workflow_dispatch:
@@ -49,4 +49,9 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: gpt-4o-mini
           FORCE_RUN: ${{ inputs.force_run }}
-      run: python .github/workflows/morning_briefing.py
+        run: |
+          if [ "$FORCE_RUN" = "true" ]; then
+            python morning_briefing.py --force
+          else
+            python morning_briefing.py
+          fi
