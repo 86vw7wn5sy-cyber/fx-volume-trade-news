@@ -3,3 +3,5 @@ One-time trigger to test the full FX VOLUME TRADE morning briefing delivery pipe
 Retry after fixing current Responses API citation parsing.
 
 Text-only delivery mode test.
+
+Verify source-required text-only update.
