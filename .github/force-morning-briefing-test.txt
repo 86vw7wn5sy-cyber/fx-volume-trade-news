@@ -1,0 +1,1 @@
+One-time trigger to test the full FX VOLUME TRADE morning briefing delivery pipeline.
