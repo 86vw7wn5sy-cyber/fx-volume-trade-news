@@ -1,3 +1,5 @@
 One-time trigger to test the full FX VOLUME TRADE morning briefing delivery pipeline.
 
 Retry after fixing current Responses API citation parsing.
+
+Text-only delivery mode test.
