@@ -146,19 +146,27 @@ def extract_output_text(response):
 
 
 def extract_citations(response):
+    """Read current flat Responses API citations and legacy nested citations."""
     citations = []
     for item in response.get("output", []):
         if item.get("type") != "message":
             continue
         for part in item.get("content", []):
             for annotation in part.get("annotations", []):
-                if annotation.get("type") == "url_citation":
-                    info = annotation.get("url_citation", {})
-                    if info.get("url"):
-                        citations.append({
-                            "title": info.get("title", ""),
-                            "url": info["url"]
-                        })
+                if annotation.get("type") != "url_citation":
+                    continue
+
+                # Current Responses API shape: url/title are on the annotation.
+                # Older responses may wrap these fields in url_citation.
+                info = annotation.get("url_citation") or annotation
+                url = info.get("url") or annotation.get("url")
+                title = info.get("title") or annotation.get("title", "")
+
+                if url:
+                    citations.append({
+                        "title": title,
+                        "url": url
+                    })
     return citations
 
 
