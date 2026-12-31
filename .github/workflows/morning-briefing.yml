@@ -46,7 +46,7 @@ jobs:
           test -f /usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf
           echo "Arabic fonts installed successfully"
 
-      - name: Research, design and send morning briefing
+      - name: Research and send text-only morning briefing
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: gpt-4o-mini
